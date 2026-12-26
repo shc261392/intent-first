@@ -1,4 +1,4 @@
-"""The single-file zipapp works on the running Python (CI runs this on 3.9 and 3.13)."""
+"""The single-file zipapp works on the running Python (CI runs this on the oldest and the newest supported version)."""
 
 from __future__ import annotations
 

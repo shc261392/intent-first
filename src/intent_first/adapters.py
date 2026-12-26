@@ -20,9 +20,10 @@ import os
 import shutil
 import stat
 import sys
+from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from intent_first import __version__
 from intent_first.state import DEFAULT_PROJECT_CONFIG, DIRNAME, write_atomic
@@ -60,7 +61,7 @@ CODEX_MATCHER = "apply_patch|Bash|shell|exec_command|Edit|Write"
 def asset(rel: str) -> str:
     node = resources.files("intent_first").joinpath("assets")
     for part in rel.split("/"):
-        node = node.joinpath(part)  # one part at a time: zipfile.Path.joinpath takes one argument on Python 3.9
+        node = node.joinpath(part)
     return node.read_text(encoding="utf-8")
 
 

@@ -1,0 +1,11 @@
+# The package has no dependencies, so only the actions of the CI need updates: at most one PR a month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]

@@ -12,8 +12,8 @@ Key implementation details, if non-obvious.
 
 ## Checklist
 
-- [ ] `python3 -m unittest discover -s tests` passes
-- [ ] `uvx ruff check src tests scripts` and `shellcheck install.sh` are clean
+- [ ] `make test` passes
+- [ ] `make lint` is clean
 - [ ] Tested with the affected agent(s): Copilot / Claude Code / Cursor / Codex / OpenCode
 - [ ] `spec/PROTOCOL.md` and `spec/state.schema.json` updated if the protocol changed
 - [ ] README and CHANGELOG updated if user-facing behavior changed
