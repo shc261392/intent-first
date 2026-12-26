@@ -14,6 +14,7 @@ from intent_first import __version__, adapters, trace
 from intent_first.state import (
     DEFAULT_PROJECT_CONFIG,
     DIRNAME,
+    LIGHT_STAGES,
     STAGES,
     Workflow,
     WorkflowError,
@@ -47,8 +48,14 @@ def out(msg: str = "") -> None:
     print(msg)
 
 
-def templates() -> dict[str, str]:
+def templates(light: bool = False) -> dict[str, str]:
+    if light:
+        return {s: adapters.asset(f"templates/light-{s}.md") for s in LIGHT_STAGES}
     return {s: adapters.asset(f"templates/{s}.md") for s in STAGES}
+
+
+def _next_skill(wf: Workflow, stage: str) -> str:
+    return "intent-light" if wf.light else STAGE_SKILL[stage]
 
 
 def _root() -> Path:
@@ -168,7 +175,7 @@ def cmd_new(a: argparse.Namespace) -> int:
     wid = validate_id(a.id) if a.id else next_numeric_id(root)
     if a.parent:
         parent = Workflow.load(root, a.parent)
-    wf = Workflow.create(root, wid, templates(), parent=a.parent)
+    wf = Workflow.create(root, wid, templates(a.light), parent=a.parent, light=a.light)
     if a.parent:
         parent.data.setdefault("children", []).append(wid)
         parent.log("spawned", child=wid)
@@ -176,7 +183,13 @@ def cmd_new(a: argparse.Namespace) -> int:
     # A follow-up doesn't take over: its parent may still be executing.
     if not a.no_activate and not a.parent:
         set_active(root, wid)
-    out(f"Created workflow {wid} → {wf.dir.relative_to(root)}/")
+    out(f"Created {'light ' if a.light else ''}workflow {wid} → {wf.dir.relative_to(root)}/")
+    if a.light:
+        if adapters.guard_is_outdated(root):
+            out("  ⚠ the guard installed here predates light workflows and blocks them; run `intent-first init` to update it")
+        out(f"Next: the intent-light skill for {wid}: goals, criteria and approach in {wf.stage_file('plan').relative_to(root)}, "
+            f"then `intent-first approve {wid} plan`.")
+        return 0
     out(f"Next: write numbered goals in {wf.stage_file('intent').relative_to(root)} (`- G1: ...`), "
         f"then `intent-first approve {wid} intent`.")
     return 0
@@ -193,8 +206,8 @@ def cmd_list(a: argparse.Namespace) -> int:
         return 0
     for r in rows:
         stage = r["current_stage"] or "done"
-        bar = "".join(ICONS[r["stages"][s]["status"]] for s in STAGES)
-        mark = " (active)" if r["active"] else ""
+        bar = "".join(ICONS[r["stages"][s]["status"]] for s in r["stages"])
+        mark = (" (light)" if r["mode"] == "light" else "") + (" (active)" if r["active"] else "")
         out(f"{bar}  {r['id']}{mark} — {stage}")
     return 0
 
@@ -210,8 +223,8 @@ def cmd_status(a: argparse.Namespace) -> int:
         s["integrity_issues"] = wf.integrity_issues()
         out(json.dumps(s, indent=2))
         return 0
-    out(f"Workflow {wid}{' (active)' if s['active'] else ''}" + (f" · parent {s['parent']}" if s["parent"] else ""))
-    for st in STAGES:
+    out(f"Workflow {wid}{' (light)' if wf.light else ''}{' (active)' if s['active'] else ''}" + (f" · parent {s['parent']}" if s["parent"] else ""))
+    for st in wf.stages:
         info = s["stages"][st]
         detail = info["status"]
         if info["approved_at"]:
@@ -228,7 +241,7 @@ def cmd_status(a: argparse.Namespace) -> int:
     if cur == "intent":
         out(f"Next: fill in {s['stages']['intent']['file']} (numbered goals are required), then `intent-first approve {wid} intent`")
     elif cur:
-        out(f"Next: ask your agent to run the {STAGE_SKILL[cur]} skill for {wid}")
+        out(f"Next: ask your agent to run the {_next_skill(wf, cur)} skill for {wid}")
     else:
         out(f"Done. Report: {wf.report_path.relative_to(root)} (`intent-first report {wid}`)")
     return 0
@@ -236,7 +249,7 @@ def cmd_status(a: argparse.Namespace) -> int:
 
 def cmd_check(a: argparse.Namespace) -> int:
     wf = _load(a.id)
-    stage = resolve_stage(a.stage) if a.stage else (wf.current_stage() or STAGES[-1])
+    stage = resolve_stage(a.stage, wf.stages) if a.stage else (wf.current_stage() or wf.stages[-1])
     issues = check_stage(wf, stage) + wf.integrity_issues()
     for note in check_advice(wf, stage):
         out(f"  note: {note}")
@@ -251,7 +264,7 @@ def cmd_check(a: argparse.Namespace) -> int:
 
 def cmd_approve(a: argparse.Namespace) -> int:
     wf = _load(a.id)
-    stage = resolve_stage(a.stage) if a.stage else wf.current_stage()
+    stage = resolve_stage(a.stage, wf.stages) if a.stage else wf.current_stage()
     if not stage:
         raise WorkflowError(f"Workflow {a.id} is already complete")
     by = a.by or default_user_name()
@@ -266,7 +279,7 @@ def cmd_approve(a: argparse.Namespace) -> int:
         out(f"  note: {note}")
     nxt = wf.current_stage()
     if nxt:
-        out(f"Next: the {STAGE_SKILL[nxt]} skill for {a.id}")
+        out(f"Next: the {_next_skill(wf, nxt)} skill for {a.id}")
     else:
         out(f"Workflow complete. Report: {wf.report_path.relative_to(wf.root)}")
     return 0
@@ -283,7 +296,7 @@ def cmd_report(a: argparse.Namespace) -> int:
 
 def cmd_reopen(a: argparse.Namespace) -> int:
     wf = _load(a.id)
-    stages = wf.reopen(resolve_stage(a.stage), a.by or default_user_name())
+    stages = wf.reopen(resolve_stage(a.stage, wf.stages), a.by or default_user_name())
     out(f"Reopened {a.id}: {', '.join(stages)}")
     return 0
 
@@ -312,6 +325,8 @@ def _graph_editable(wf: Workflow) -> None:
 
 def cmd_graph(a: argparse.Namespace) -> int:
     wf = _load(a.id)
+    if wf.light:
+        raise WorkflowError("A light workflow has no graph. Work that needs one needs a full workflow.")
     g = wf.graph
     if a.graph_cmd == "add":
         _graph_editable(wf)
@@ -581,6 +596,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("id", nargs="?")
     sp.add_argument("--parent", help="link as a follow-up of this workflow (doesn't change the active workflow)")
     sp.add_argument("--no-activate", action="store_true")
+    sp.add_argument("--light", action="store_true", help="for a small change: one file and one approval before code, no graph")
     sp = add("list", cmd_list, "list workflows")
     sp.add_argument("--json", action="store_true")
     sp = add("status", cmd_status, "show a workflow's stages (default: the active one)")

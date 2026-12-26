@@ -41,6 +41,16 @@ Each stage is in one of three states:
 
 Only the approval fields are stored; the status is derived from them. Approvals are contiguous from `intent`. `reopen <stage>` clears that stage and every later one, and only the human runs it.
 
+### Light workflows
+
+`intent-first new <ID> --light` creates a workflow for a small change. Its `state.json` has `"mode": "light"`, and its stages are only `plan → execution`: one approval before code, and one to accept the result.
+
+- `plan.md` also holds what `intent.md` and `spec.md` hold in a full workflow: the numbered goals and the acceptance criteria.
+- There is no execution graph, and no `### <node-id>` steps.
+- Everything else is the same: hashes and read-only files, the guard rules, `reopen`, `git_base` and the report.
+
+A workflow without `mode` is a full one. A light workflow doesn't turn into a full one; start that with `--parent` instead. Implementations from before light workflows can't read them, and their guard refuses to let an agent write a light `plan.md`.
+
 ## Traceability (intent mapping)
 
 Intent mapping is not a stage. It is a thread of IDs that every gate checks:
@@ -61,6 +71,8 @@ execution.md  ## Results               - AC1: pass — evidence
 | spec | Summary★, Behaviour★, Interfaces, Decisions★, Acceptance Criteria★, Open Questions | every AC is `- AC<n> (G…):` with known goals; every goal has an AC |
 | plan | Approach★, Steps★, Verification★, Open Questions | the graph is non-empty and acyclic; every node covers a known AC; every AC is covered by a node and has a Verification line; `### <node-id>` steps match the nodes 1:1 |
 | execution | Progress★, Deviations, Results★ | no unchecked `- [ ]` items; every node `complete`; every AC has a `pass` result, or a `fail` tagged `[APPROVED-DEFER: …]` |
+| plan (light) | Goals★, Acceptance Criteria★, Approach★, Verification★, Open Questions | goals and criteria as for intent and spec; every AC has a Verification line |
+| execution (light) | Deviations, Results★ | as for execution, without nodes |
 
 For every stage except intent:
 

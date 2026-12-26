@@ -15,7 +15,7 @@ Intent-First keeps the human in charge of *what* gets built. Each workflow is a 
 | Plan | How, and in what order? (inside view) | the agent executing it | `intent-plan` |
 | Execution | Did we do it, and what proves it? | the human approving it | `intent-execute` |
 
-`intent-yolo` runs every stage in one pass when the user explicitly asks for it.
+`intent-light` handles a small change on one page with one approval before code. `intent-yolo` runs every stage in one pass when the user explicitly asks for it.
 
 ## The thread
 
@@ -29,7 +29,7 @@ Goals are traced, not re-stated: intent `G1` → spec `AC1 (G1)` → plan node `
 
 ## Resume
 
-Run `intent-first status <ID> --json`. `current_stage` is the first unapproved stage; load its skill.
+Run `intent-first status <ID> --json`. `current_stage` is the first unapproved stage; load its skill (`intent-light` if `mode` is `light`).
 
 ## Rules for every stage
 
@@ -44,7 +44,7 @@ Run `intent-first status <ID> --json`. `current_stage` is the first unapproved s
 ## CLI
 
 ```
-intent-first status [ID] [--json]     intent-first new [name] [--parent ID]
+intent-first status [ID] [--json]     intent-first new [name] [--light] [--parent ID]
 intent-first check ID [stage]         intent-first approve ID stage
 intent-first graph add|set|show|ready ID ...     intent-first report ID
 ```

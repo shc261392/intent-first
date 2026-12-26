@@ -22,7 +22,7 @@ Works with **GitHub Copilot · Claude Code · Cursor · OpenAI Codex · OpenCode
 You write the intent. The agent specifies, plans and builds it, and each stage waits for your approval. The point is to make the agent ask about intent first instead of discovering wrong assumptions 500 lines into a diff.
 
 - **Pluggable.** It installs in each agent's native format: [Agent Skills](https://github.com/agentskills/agentskills), `AGENTS.md`, and that agent's hooks. `intent-first uninstall` removes exactly what was added and leaves your own config intact.
-- **Lightweight.** The CLI is a single Python file of about 42 KB with no dependencies. It adds about 110 words of always-on context; stage instructions load only when they are used.
+- **Lightweight.** The CLI is a single Python file of about 45 KB with no dependencies. It adds about 120 words of always-on context; stage instructions load only when they are used.
 - **Enforced, not just requested.** A pre-tool-use hook blocks edits to approved stages, writing a stage out of order, and code changes before the plan is approved. Approved files are hashed, so later tampering shows up in `intent-first check`.
 - **Traceable.** Every goal is tracked to acceptance criteria, to the work that covers them, to the evidence that they pass. A stage can't be approved while a link is missing, a question is open or a task is unfinished. The final report is generated from that thread, not written by the agent.
 
@@ -93,6 +93,14 @@ There is no separate write-up stage. Approving execution writes `report.md`: goa
 
 How you invoke a skill depends on the agent: `/intent-spec` in Claude Code, Copilot, Cursor and OpenCode, `$intent-spec` in Codex. Or just ask: "continue the intent-first workflow".
 
+### Small changes
+
+```bash
+intent-first new fix-export --light
+```
+
+A light workflow puts goals, criteria and approach on one page, `plan.md`. You approve once before code is written, and accept the result at the end (`/intent-light fix-export`). The guard, the checks, the hashes and the report work as in a full workflow; the separate intent and spec files and the execution graph are gone. Use the full workflow when others depend on the interface, or when the design is worth its own discussion.
+
 Want speed? `/intent-yolo add-auth <intent>` runs every stage in one pass. The agent approves on your behalf only while there are no open questions, and tags its assumptions `[YOLO-ASSUMPTION]`.
 
 ```bash
@@ -102,6 +110,7 @@ intent-first check ID [stage]       # what blocks approval; detects edits after 
 intent-first report ID              # goals → criteria → work → results, as markdown
 intent-first approve ID [stage]     # approve and lock (records your name)
 intent-first reopen ID stage        # human only: unlock a stage and every stage after it
+intent-first new name --light       # small change: one page, one approval before code
 intent-first new name --parent ID   # follow-up workflow
 intent-first deactivate             # human only: allow unrelated code edits
 intent-first graph add ID NODE --covers AC1[,AC2] [--deps N]   # plan stage
@@ -146,7 +155,7 @@ v3 is a breaking release. Run `intent-first migrate`, then `intent-first init`. 
 
 <details>
 <summary><b>Can I skip stages?</b></summary>
-No, that's the point. Use <code>/intent-yolo</code> for speed: it still runs every stage but approves for you while nothing is uncertain.
+Not in a full workflow, that's the point. For a small change, <code>intent-first new ID --light</code> needs one approval before code instead of three. Use <code>/intent-yolo</code> for speed: it still runs every stage but approves for you while nothing is uncertain.
 </details>
 
 <details>

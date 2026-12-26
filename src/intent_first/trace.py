@@ -76,36 +76,36 @@ def read(path: Path) -> str:
 
 # ── The ID thread ─────────────────────────────────────────────
 
-def goals(intent_text: str) -> tuple[dict[str, str], list[str]]:
-    """Goal ID → text from intent.md's Goals section, plus format issues."""
+def goals(text: str, name: str = "intent.md") -> tuple[dict[str, str], list[str]]:
+    """Goal ID → text from the Goals section, plus format issues."""
     found: dict[str, str] = {}
     issues: list[str] = []
-    for line in section(intent_text, "Goals").splitlines():
+    for line in section(text, "Goals").splitlines():
         if not line.strip():
             continue
         m = GOAL_RE.match(line)
         if m:
             if m.group(1) in found:
-                issues.append(f"intent.md: duplicate goal {m.group(1)}")
+                issues.append(f"{name}: duplicate goal {m.group(1)}")
             found[m.group(1)] = m.group(2).strip()
         elif re.match(r"^\s*[-*]\s", line):
-            issues.append(f"intent.md: number each goal as `- G1: ...`: {line.strip()[:80]}")
+            issues.append(f"{name}: number each goal as `- G1: ...`: {line.strip()[:80]}")
     return found, issues
 
 
-def criteria(spec_text: str) -> tuple[dict[str, tuple[list[str], str]], list[str]]:
-    """AC ID → (goal IDs, text) from spec.md's Acceptance Criteria section, plus format issues."""
+def criteria(text: str, name: str = "spec.md") -> tuple[dict[str, tuple[list[str], str]], list[str]]:
+    """AC ID → (goal IDs, text) from the Acceptance Criteria section, plus format issues."""
     found: dict[str, tuple[list[str], str]] = {}
     issues: list[str] = []
-    for line in section(spec_text, "Acceptance Criteria").splitlines():
+    for line in section(text, "Acceptance Criteria").splitlines():
         if not AC_START_RE.match(line):
             continue
         m = AC_RE.match(line)
         if not m:
-            issues.append(f"spec.md: write criteria as `- AC1 (G1): ...`: {line.strip()[:80]}")
+            issues.append(f"{name}: write criteria as `- AC1 (G1): ...`: {line.strip()[:80]}")
             continue
         if m.group(1) in found:
-            issues.append(f"spec.md: duplicate criterion {m.group(1)}")
+            issues.append(f"{name}: duplicate criterion {m.group(1)}")
         found[m.group(1)] = ([g.strip() for g in m.group(2).split(",")], m.group(3).strip())
     return found, issues
 
@@ -222,10 +222,8 @@ def listing(paths: list[str], limit: int = 10) -> str:
 
 
 def build_report(wf) -> str:  # wf: state.Workflow (untyped to avoid a circular import)
-    from intent_first.state import STAGES
-
-    intent_text = read(wf.stage_file("intent"))
-    spec_text = read(wf.stage_file("spec"))
+    intent_text = read(wf.goals_file)
+    spec_text = read(wf.criteria_file)
     exec_text = read(wf.stage_file("execution"))
     goal_map, _ = goals(intent_text)
     ac_map, _ = criteria(spec_text)
@@ -233,16 +231,16 @@ def build_report(wf) -> str:  # wf: state.Workflow (untyped to avoid a circular 
     nodes = wf.graph.nodes
 
     title = next((ln[2:].strip() for ln in intent_text.splitlines() if ln.startswith("# ")), f"Workflow {wf.id}")
-    title = re.sub(r"^Intent:\s*", "", title)
+    title = re.sub(r"^(?:Intent|Change):\s*", "", title)
     icon = {"pass": "✅", "fail": "❌", None: "⬜"}
 
     lines = [f"# {title}", ""]
     approvals = []
-    for s in STAGES:
+    for s in wf.stages:
         st = wf.data["stages"][s]
         if st.get("approved_at"):
             approvals.append(f"{s} ({st['approved_by']}, {st['approved_at'][:10]}{', forced' if st.get('forced') else ''})")
-    lines += [f"Intent-First workflow `{wf.id}` · approved: {' → '.join(approvals) or 'none yet'}", ""]
+    lines += [f"Intent-First {'light ' if wf.light else ''}workflow `{wf.id}` · approved: {' → '.join(approvals) or 'none yet'}", ""]
 
     lines += ["## Outcome", "", "| Goal | Acceptance criteria | Result |", "|---|---|---|"]
     for gid, gtext in goal_map.items():

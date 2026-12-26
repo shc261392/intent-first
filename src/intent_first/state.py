@@ -20,6 +20,7 @@ from typing import Any
 from intent_first import trace
 
 STAGES = ("intent", "spec", "plan", "execution")
+LIGHT_STAGES = ("plan", "execution")  # plan.md also holds the goals and criteria: one approval before code
 SCHEMA_VERSION = 3
 NODE_STATUSES = ("pending", "in_progress", "complete", "failed", "blocked")
 
@@ -39,13 +40,14 @@ def now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def resolve_stage(name: str) -> str:
+def resolve_stage(name: str, stages: tuple[str, ...] = STAGES) -> str:
     """Accept a stage name or its 1-based number."""
-    if name.isdigit() and 1 <= int(name) <= len(STAGES):
-        return STAGES[int(name) - 1]
-    if name in STAGES:
+    if name.isdigit() and 1 <= int(name) <= len(stages):
+        return stages[int(name) - 1]
+    if name in stages:
         return name
-    raise WorkflowError(f"Unknown stage '{name}'. Valid: {', '.join(STAGES)} (or 1-{len(STAGES)})")
+    kind = "This light workflow has no stage" if name in STAGES else "Unknown stage"
+    raise WorkflowError(f"{kind} '{name}'. Valid: {', '.join(stages)} (or 1-{len(stages)})")
 
 
 def validate_id(wid: str) -> str:
@@ -359,6 +361,22 @@ class Workflow:
     def stage_file(self, stage: str) -> Path:
         return self.dir / f"{stage}.md"
 
+    @property
+    def light(self) -> bool:
+        return self.data.get("mode") == "light"
+
+    @property
+    def stages(self) -> tuple[str, ...]:
+        return LIGHT_STAGES if self.light else STAGES
+
+    @property
+    def goals_file(self) -> Path:
+        return self.stage_file("plan" if self.light else "intent")
+
+    @property
+    def criteria_file(self) -> Path:
+        return self.stage_file("plan" if self.light else "spec")
+
     @classmethod
     def load(cls, root: Path, wid: str) -> Workflow:
         validate_id(wid)
@@ -376,24 +394,27 @@ class Workflow:
         return cls(root, wid, data)
 
     @classmethod
-    def create(cls, root: Path, wid: str, templates: dict[str, str], parent: str | None = None) -> Workflow:
+    def create(cls, root: Path, wid: str, templates: dict[str, str], parent: str | None = None,
+               light: bool = False) -> Workflow:
         validate_id(wid)
         wdir = workflows_dir(root) / wid
         if wdir.exists():
             raise WorkflowError(f"Workflow '{wid}' already exists")
+        stages = LIGHT_STAGES if light else STAGES
         data = {
             "schema_version": SCHEMA_VERSION,
             "id": wid,
+            **({"mode": "light"} if light else {}),
             "created_at": now(),
             "parent": parent,
             "children": [],
-            "stages": {s: {"approved_by": None, "approved_at": None, "sha256": None, "forced": False} for s in STAGES},
+            "stages": {s: {"approved_by": None, "approved_at": None, "sha256": None, "forced": False} for s in stages},
             "graph": {"nodes": []},
             "log": [{"at": now(), "event": "created"}],
         }
         wf = cls(root, wid, data)
         wdir.mkdir(parents=True)
-        for s in STAGES:
+        for s in stages:
             write_atomic(wf.stage_file(s), templates[s].replace("{{id}}", wid))
         wf.save()
         return wf
@@ -416,11 +437,11 @@ class Workflow:
         """approved | draft (open for writing) | pending (waiting on the previous stage)."""
         if self.approved(stage):
             return "approved"
-        idx = STAGES.index(stage)
-        return "draft" if idx == 0 or self.approved(STAGES[idx - 1]) else "pending"
+        idx = self.stages.index(stage)
+        return "draft" if idx == 0 or self.approved(self.stages[idx - 1]) else "pending"
 
     def current_stage(self) -> str | None:
-        for s in STAGES:
+        for s in self.stages:
             if not self.approved(s):
                 return s
         return None
@@ -434,12 +455,12 @@ class Workflow:
         if status == "approved":
             raise WorkflowError(f"{stage} is already approved")
         if status == "pending":
-            prev = STAGES[STAGES.index(stage) - 1]
+            prev = self.stages[self.stages.index(stage) - 1]
             raise WorkflowError(f"Approve {prev} before {stage}")
         path = self.stage_file(stage)
         if not path.is_file():
             raise WorkflowError(f"{path.name} is missing; restore it before approving")
-        earlier = [i for i in self.integrity_issues() if i.split(".md", 1)[0] in STAGES[:STAGES.index(stage)]]
+        earlier = [i for i in self.integrity_issues() if i.split(".md", 1)[0] in self.stages[:self.stages.index(stage)]]
         issues = earlier + check_stage(self, stage)
         if issues and not force:
             raise WorkflowError(
@@ -456,7 +477,7 @@ class Workflow:
             self.data["git_base"] = trace.git_head(self.root)  # the report diffs against this
         self.log("approved", stage=stage, by=by, forced=bool(issues))
         self.save()
-        if stage == STAGES[-1]:
+        if stage == self.stages[-1]:
             self.write_report()
             if get_active(self.root) == self.id:
                 set_active(self.root, None)
@@ -473,7 +494,7 @@ class Workflow:
     def reopen(self, stage: str, by: str) -> list[str]:
         """Reopen a stage and every later one. Returns the stages that were reopened."""
         reopened = []
-        for s in STAGES[STAGES.index(stage):]:
+        for s in self.stages[self.stages.index(stage):]:
             if self.approved(s):
                 self.data["stages"][s] = {"approved_by": None, "approved_at": None, "sha256": None, "forced": False}
                 set_readonly(self.stage_file(s), False)
@@ -486,7 +507,7 @@ class Workflow:
 
     def integrity_issues(self) -> list[str]:
         out = []
-        for s in STAGES:
+        for s in self.stages:
             st = self.data["stages"][s]
             if not st.get("approved_at"):
                 continue
@@ -503,6 +524,7 @@ class Workflow:
         counts = self.graph.counts()
         return {
             "id": self.id,
+            "mode": "light" if self.light else "full",
             "active": get_active(self.root) == self.id,
             "current_stage": self.current_stage(),
             "parent": self.data.get("parent"),
@@ -514,7 +536,7 @@ class Workflow:
                     "approved_by": self.data["stages"][s].get("approved_by"),
                     "approved_at": self.data["stages"][s].get("approved_at"),
                 }
-                for s in STAGES
+                for s in self.stages
             },
             "graph": {"total": len(self.graph.nodes), **counts},
         }
@@ -531,6 +553,13 @@ REQUIRED_SECTIONS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     ),
     "plan": (("Approach", "Steps", "Verification", "Open Questions"), ("Approach", "Steps", "Verification")),
     "execution": (("Progress", "Deviations", "Results"), ("Progress", "Results")),
+}
+LIGHT_REQUIRED_SECTIONS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "plan": (
+        ("Goals", "Acceptance Criteria", "Approach", "Verification", "Open Questions"),
+        ("Goals", "Acceptance Criteria", "Approach", "Verification"),
+    ),
+    "execution": (("Deviations", "Results"), ("Results",)),
 }
 
 _NONE_RE = re.compile(r"^(?:[-*]\s*)?(?:none|n/?a|nothing)\.?$", re.I)
@@ -552,9 +581,9 @@ def open_questions(body: str) -> list[str]:
     return out
 
 
-def _sections_issues(name: str, text: str, stage: str) -> list[str]:
+def _sections_issues(name: str, text: str, stage: str, light: bool = False) -> list[str]:
     sections = trace.parse_sections(text)
-    required, nonempty = REQUIRED_SECTIONS[stage]
+    required, nonempty = (LIGHT_REQUIRED_SECTIONS if light else REQUIRED_SECTIONS)[stage]
     issues: list[str] = []
     for heading in required:
         body = trace.find_section(sections, heading)
@@ -577,26 +606,34 @@ def check_stage(wf: Workflow, stage: str) -> list[str]:
     if not path.is_file():
         return [f"{path.name} is missing"]
     text = path.read_text(encoding="utf-8")
-    issues = _sections_issues(path.name, text, stage)
-    goal_map, goal_issues = trace.goals(trace.read(wf.stage_file("intent")))
+    issues = _sections_issues(path.name, text, stage, wf.light)
+    goal_map, goal_issues = trace.goals(trace.read(wf.goals_file), wf.goals_file.name)
 
-    if stage == "intent":
+    if path == wf.goals_file:
         issues += goal_issues
         if not goal_map and trace.section(text, "Goals"):
-            issues.append("intent.md: number each goal as `- G1: ...` so the spec can trace to it")
+            issues.append(f"{path.name}: number each goal as `- G1: ...` so the criteria can trace to it")
+    if stage == "intent":
         return issues
 
-    ac_map, ac_issues = trace.criteria(trace.read(wf.stage_file("spec")))
-    if stage == "spec":
+    ac_map, ac_issues = trace.criteria(trace.read(wf.criteria_file), wf.criteria_file.name)
+    if path == wf.criteria_file:
         issues += ac_issues
         for aid, (gids, _) in ac_map.items():
             unknown = [g for g in gids if g not in goal_map]
             if unknown:
-                issues.append(f"spec.md: {aid} refers to unknown goal(s) {', '.join(unknown)}")
+                issues.append(f"{path.name}: {aid} refers to unknown goal(s) {', '.join(unknown)}")
         for gid in goal_map:
             if not any(gid in gids for gids, _ in ac_map.values()):
-                issues.append(f"spec.md: goal {gid} has no acceptance criterion")
+                issues.append(f"{path.name}: goal {gid} has no acceptance criterion")
+    if stage == "spec":
         return issues
+
+    if stage == "plan":
+        verified = set(trace.AC_REF_RE.findall(trace.section(text, "Verification")))
+        issues += [f"plan.md: '## Verification' does not say how {aid} is proven" for aid in ac_map if aid not in verified]
+        if wf.light:
+            return issues  # no graph and no steps: the work is one unit
 
     nodes = wf.graph.nodes
     if stage == "plan":
@@ -613,10 +650,6 @@ def check_stage(wf: Workflow, stage: str) -> list[str]:
         for aid in ac_map:
             if not any(aid in n.get("covers", []) for n in nodes):
                 issues.append(f"plan: {aid} is not covered by any graph node")
-        verified = set(trace.AC_REF_RE.findall(trace.section(text, "Verification")))
-        for aid in ac_map:
-            if aid not in verified:
-                issues.append(f"plan.md: '## Verification' does not say how {aid} is proven")
         steps = trace.step_ids(text)
         for n in nodes:
             if n["id"] not in steps:

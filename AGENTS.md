@@ -1,6 +1,6 @@
 # intent-first for agents
 
-A CLI, five skills and a hook that keep a coding agent on what the human approved: intent → spec → plan → execution. Python 3.11 to 3.15, no dependencies.
+A CLI, six skills and a hook that keep a coding agent on what the human approved: intent → spec → plan → execution. Python 3.11 to 3.15, no dependencies.
 
 ## Try it now
 
@@ -26,6 +26,8 @@ intent-first status add-auth --json      # current_stage is the stage to work on
 | spec | `spec.md`: `- AC1 (G1): observable statement` | `intent-first approve ID spec` |
 | plan | `intent-first graph add ID NODE --covers AC1`; `plan.md`: a `### NODE` step per node, `- AC1: command` under Verification | `intent-first approve ID plan` |
 | execution | the code, `intent-first graph set ID NODE complete`; `execution.md`: `- AC1: pass — evidence` | `intent-first approve ID execution` |
+
+For a small change, `intent-first new ID --light` needs one approval before code: only `plan.md` (goals, criteria, approach, verification) and `execution.md`, no graph. See the `intent-light` skill.
 
 Things that are easy to get wrong:
 

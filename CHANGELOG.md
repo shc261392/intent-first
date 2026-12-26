@@ -9,6 +9,8 @@
 
 ### Added
 
+- **Light workflows** for small changes: `intent-first new ID --light` and the `intent-light` skill. Goals, criteria and approach go on one page with one approval before code, instead of three. Full workflows are unchanged. Run `intent-first init` in a project first: the guard of v3.0.0 blocks an agent from writing a light plan, and the v3.0.0 CLI can't read light workflows.
+- `status --json` and `list --json` have a `mode`: `full` or `light`.
 - `check ID execution` and the report list files that were changed since the plan was approved but that neither the plan nor a recorded deviation names. This is a note: it doesn't block approval.
 - The report lists new files that git doesn't track yet; the diff stat left them out.
 - A documented hook contract in `spec/PROTOCOL.md`, so any agent with a pre-tool hook can use the guard.
