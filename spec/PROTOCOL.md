@@ -67,7 +67,7 @@ For every stage except intent:
 - `## Open Questions` must be empty, `None`, or contain only checked `- [x]` items.
 - Lines containing `TODO`, `TBD`, `FIXME` or `XXX` outside code fences need an `[APPROVED-DEFER: <name> <date>]` tag on the same line.
 
-HTML comments are ignored, so templates keep their guidance in comments. `check` also prints non-blocking notes, for example a source-file path in the spec outside `## Interfaces`. Approving with `--force` skips the blocking checks and records `"forced": true`.
+HTML comments are ignored, so templates keep their guidance in comments. `check` also prints non-blocking notes, for example a source-file path in the spec outside `## Interfaces`, or a file changed since `git_base` that neither `plan.md` nor `## Deviations` names (by path, by the end of its path, by folder as `src/api/`, or by glob). Approving with `--force` skips the blocking checks and records `"forced": true`.
 
 ## Report
 
@@ -76,7 +76,7 @@ There is no artifacts stage. Approving the plan records `git_base` (HEAD at that
 - goals → criteria → results, with met / not met per goal;
 - the work nodes and the criteria each one covered;
 - deviations and follow-ups from `execution.md`;
-- `git diff --stat` since `git_base`.
+- `git diff --stat` since `git_base`, new files, and files the plan doesn't name.
 
 `intent-first report <ID>` prints it at any time, for a commit message or pull request description.
 
@@ -102,3 +102,25 @@ On every agent tool call that writes or runs a shell command, the guard blocks:
 Rules 1–4 apply to file tools and to shell commands alike. For shell commands the guard parses out the paths written: redirection targets, and the operands of `rm`, `mv`, `cp`, `tee`, `touch`, `truncate`, `chmod`, `sed -i`, `perl -i`, `dd of=` and the PowerShell equivalents. Globs count as writes to their fixed prefix, and here-document bodies are ignored. For inline scripts (`python -c`, `node -e`, ...) and commands it can't parse, it falls back to blocking any mention of a protected file. Reads are never blocked.
 
 It blocks by writing a reason to stderr and exiting with status 2. Errors inside the guard itself never block. It is a seatbelt against drift, not a security boundary: a human or a determined agent can always edit the files directly. `check` reports any such edits through the hashes.
+
+## Hook contract
+
+An agent that `init` has no adapter for can still use the guard, if it can run a command before each tool call:
+
+- **Command:** `python3 .intent-first/guard.py`, or `intent-first guard`. Match every tool that writes files or runs a shell.
+- **stdin:** one JSON object with the tool's name (`tool_name`, `toolName` or `tool`), its arguments (`tool_input`, `toolArgs` or `args`) and, if paths are relative, `cwd`. File paths are read from the usual keys (`file_path`, `filePath`, `path`, ...) or from an `apply_patch` body, and shell commands from `command` or `cmd`.
+- **Allow:** exit status 0, no output.
+- **Block:** exit status 2, the reason on stderr, and the same decision as JSON on stdout (`decision`/`reason`, `permission`/`agent_message` and `permissionDecision`/`permissionDecisionReason`) for agents that read that.
+
+```shell
+echo '{"tool_name": "write_file", "tool_input": {"file_path": ".intent-first/active"}}' | python3 .intent-first/guard.py
+```
+
+For example, Gemini CLI takes this in `.gemini/settings.json`:
+
+```json
+{"hooks": {"BeforeTool": [{"matcher": "write_file|replace|run_shell_command",
+  "hooks": [{"type": "command", "command": "python3 .intent-first/guard.py"}]}]}}
+```
+
+An agent without hooks still gets the skills and `AGENTS.md`. There, read-only files, `intent-first check` and the notes in the report are what shows a change that shouldn't have happened.

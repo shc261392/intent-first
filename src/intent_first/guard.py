@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Intent-First guard — one pre-tool-use hook for Claude Code, GitHub Copilot, Cursor, Codex and OpenCode.
+"""Intent-First guard — one pre-tool-use hook for every coding agent.
 
 Installed by `intent-first init` as `.intent-first/guard.py`. It reads the hook event
 JSON on stdin and exits 2 with a reason to block the tool call, or 0 to allow it.
+spec/PROTOCOL.md ("Hook contract") says how to connect an agent `init` does not know.
 
 What it blocks (only while the project has Intent-First workflows):
   * edits to an approved stage file, to state.json, or to files the CLI owns;
@@ -12,7 +13,8 @@ What it blocks (only while the project has Intent-First workflows):
   * agent shell commands that bypass the protocol (`intent-first reopen`, ...).
 
 It is a seatbelt, not a sandbox: errors in the guard itself never block the agent.
-Stdlib only, Python 3.9+, no imports from the intent_first package.
+Stdlib only, no imports from the intent_first package. It runs on whatever `python3` the
+project's machines have, so its syntax stays compatible with Python 3.9, unlike the CLI.
 """
 
 from __future__ import annotations
@@ -344,9 +346,10 @@ def main(root: Path | None = None) -> int:
     msg = f"[intent-first] {reason}"
     _audit(root, parse_event(data)[0], reason)
     # stderr + exit 2 is the block signal for Claude Code, Codex, Copilot and Cursor;
-    # the JSON covers tools that read a decision object from stdout.
+    # the JSON covers tools that read a decision object from stdout, even on exit 2 (Gemini CLI: `decision`).
     print(json.dumps({"permission": "deny", "user_message": msg, "agent_message": msg,
-                      "permissionDecision": "deny", "permissionDecisionReason": msg}))
+                      "permissionDecision": "deny", "permissionDecisionReason": msg,
+                      "decision": "deny", "reason": msg}))
     print(msg, file=sys.stderr)
     return 2
 

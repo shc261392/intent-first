@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import re
 import subprocess
+from datetime import datetime
+from fnmatch import fnmatch
 from pathlib import Path
 
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
@@ -164,6 +166,61 @@ def git_diff_stat(root: Path, base: str) -> str:
     return out.stdout.rstrip() if out.returncode == 0 else ""
 
 
+def _git_paths(root: Path, *args: str) -> list[str]:
+    try:
+        out = subprocess.run(["git", *args, "-z", "--", ".", ":(exclude).intent-first"],
+                             cwd=root, capture_output=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [p for p in out.stdout.decode("utf-8", "replace").split("\0") if p] if out.returncode == 0 else []
+
+
+def new_files(root: Path) -> list[str]:
+    """Files git doesn't track yet and doesn't ignore."""
+    return sorted(_git_paths(root, "ls-files", "--others", "--exclude-standard"))
+
+
+def is_named(path: str, text: str) -> bool:
+    """Whether the text names this file: its path, the end of its path, a folder (`src/api/`) or a glob."""
+    if " " in path and path in text:
+        return True
+    for word in re.split(r"[\s`'\"(),;<>|]+", text):
+        word = word.rstrip(".:").removeprefix("./")
+        if not word:
+            continue
+        if path == word or path.endswith("/" + word) or (word.endswith("/") and path.startswith(word)):
+            return True
+        if "*" in word and word.strip("*/.") and fnmatch(path, word):
+            return True
+    return False
+
+
+def unplanned_files(wf) -> list[str]:
+    """Files changed since the plan was approved that neither the plan nor a recorded deviation names."""
+    base = wf.data.get("git_base")
+    approved_at = wf.data["stages"]["plan"].get("approved_at")
+    if not base or not approved_at:
+        return []
+    since = datetime.fromisoformat(approved_at.replace("Z", "+00:00")).timestamp()
+    text = read(wf.stage_file("plan")) + "\n" + section(read(wf.stage_file("execution")), "Deviations")
+    text = strip_comments(text)
+    out = []
+    for rel in sorted({*_git_paths(wf.root, "diff", "--name-only", "--relative", "--no-renames", base), *new_files(wf.root)}):
+        try:
+            if (wf.root / rel).lstat().st_mtime < since:
+                continue  # was already uncommitted when the plan was approved
+        except OSError:
+            pass  # deleted
+        if not is_named(rel, text):
+            out.append(rel)
+    return out
+
+
+def listing(paths: list[str], limit: int = 10) -> str:
+    more = f" and {len(paths) - limit} more" if len(paths) > limit else ""
+    return ", ".join(f"`{p}`" for p in paths[:limit]) + more
+
+
 def build_report(wf) -> str:  # wf: state.Workflow (untyped to avoid a circular import)
     from intent_first.state import STAGES
 
@@ -217,6 +274,14 @@ def build_report(wf) -> str:  # wf: state.Workflow (untyped to avoid a circular 
 
     base = wf.data.get("git_base")
     stat = git_diff_stat(wf.root, base) if base else ""
-    if stat:
-        lines += ["## Changes", "", f"Since `{base[:12]}` (plan approval):", "", "```", stat, "```", ""]
+    added = new_files(wf.root) if base else []
+    if stat or added:
+        lines += ["## Changes", "", f"Since `{base[:12]}` (plan approval):", ""]
+        if stat:
+            lines += ["```", stat, "```", ""]
+        if added:
+            lines += [f"New, not in git yet: {listing(added)}", ""]
+        unplanned = unplanned_files(wf)
+        if unplanned:
+            lines += [f"Not named in the plan or its deviations: {listing(unplanned)}", ""]
     return "\n".join(lines).rstrip() + "\n"

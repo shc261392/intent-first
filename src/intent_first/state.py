@@ -13,7 +13,7 @@ import re
 import stat
 import subprocess
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +36,7 @@ class WorkflowError(Exception):
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def resolve_stage(name: str) -> str:
@@ -645,7 +645,13 @@ def check_stage(wf: Workflow, stage: str) -> list[str]:
 
 
 def check_advice(wf: Workflow, stage: str) -> list[str]:
-    """Non-blocking notes about stage roles."""
+    """Non-blocking notes about stage roles and scope."""
+    if stage == "execution":
+        files = trace.unplanned_files(wf)
+        if not files:
+            return []
+        return [f"changed since the plan was approved, but not named in it: {trace.listing(files)}. "
+                "Revert what isn't needed, or tell the human and record it under '## Deviations'."]
     if stage != "spec":
         return []
     paths = trace.source_paths_outside_interfaces(trace.read(wf.stage_file("spec")))

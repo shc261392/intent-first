@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -57,6 +58,12 @@ class GuardTest(ProjectTestCase):
     def test_opencode_shapes(self):
         self.assertIn("approved and locked", self.decide({"tool_name": "write", "tool_input": {"filePath": f"{WF}/intent.md"}}))
         self.assertIn("reserved", self.decide({"tool_name": "bash", "tool_input": {"command": "intent-first uninstall -y"}}))
+
+    def test_gemini_cli_shapes(self):
+        self.assertIn("approved and locked", self.decide({"tool_name": "write_file", "tool_input": {"file_path": f"{WF}/intent.md"}}))
+        self.assertIn("plan is approved", self.decide({"tool_name": "replace", "tool_input": {"file_path": "src/app.py"}}))
+        self.assertIn("reserved", self.decide({"tool_name": "run_shell_command", "tool_input": {"command": "intent-first deactivate"}}))
+        self.assertIsNone(self.decide({"tool_name": "read_file", "tool_input": {"file_path": f"{WF}/intent.md"}}))
 
     # -- rules --
     def test_code_edits_allowed_after_plan_or_when_inactive(self):
@@ -150,6 +157,21 @@ class GuardTest(ProjectTestCase):
         self.assertEqual(r.returncode, 0)
 
     @unittest.skipIf(os.name == "nt", "POSIX shell hook")
+    def test_documented_hook_contract(self):
+        """spec/PROTOCOL.md: exit 2, the reason on stderr, and the decision as JSON in every dialect on stdout."""
+        event = json.dumps({"tool": "write_file", "args": {"path": f"{WF}/intent.md"}, "cwd": str(self.root)})
+        env = {k: v for k, v in os.environ.items() if k != "INTENT_FIRST_ROOT"}
+        r = subprocess.run([sys.executable, str(self.root / ".intent-first/guard.py")], input=event, env=env,
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("approved and locked", r.stderr)
+        answer = json.loads(r.stdout)
+        self.assertEqual({answer[k] for k in ("decision", "permission", "permissionDecision")}, {"deny"})
+        self.assertEqual({answer[k] for k in ("reason", "agent_message", "permissionDecisionReason")}, {r.stderr.strip()})
+        allowed = subprocess.run([sys.executable, str(self.root / ".intent-first/guard.py")], input="{}", env=env,
+                                 capture_output=True, text=True, timeout=30)
+        self.assertEqual((allowed.returncode, allowed.stdout), (0, ""))
+
     def test_hook_fails_open_without_guard_file(self):
         r = self.run_hook("{}", self.tmp, {"CLAUDE_PROJECT_DIR": str(self.tmp)})
         self.assertEqual(r.returncode, 0, r.stderr)

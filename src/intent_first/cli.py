@@ -110,6 +110,7 @@ def cmd_init(a: argparse.Namespace) -> int:
         out(f"  ⚠ {w}")
     if not tools:
         out("  Tip: `intent-first init --tools copilot,claude,cursor,codex,opencode` adds enforcement hooks.")
+        out("  Another agent? Point its pre-tool hook at .intent-first/guard.py (spec/PROTOCOL.md, Hook contract).")
     if "codex" in tools:
         out("  Codex: open /hooks once and trust the project hook so it runs.")
     out("")
@@ -225,7 +226,7 @@ def cmd_status(a: argparse.Namespace) -> int:
         out(f"  ⚠ {issue}")
     cur = s["current_stage"]
     if cur == "intent":
-        out(f"Next: fill in {s['stages']['intent']['file']} (Goal is required), then `intent-first approve {wid} intent`")
+        out(f"Next: fill in {s['stages']['intent']['file']} (numbered goals are required), then `intent-first approve {wid} intent`")
     elif cur:
         out(f"Next: ask your agent to run the {STAGE_SKILL[cur]} skill for {wid}")
     else:
@@ -559,7 +560,7 @@ def cmd_guard(_a: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="intent-first",
-        description="Intent → Spec → Plan → Execution → Artifacts, with human approval between stages.",
+        description="Intent → Spec → Plan → Execution, with human approval between stages.",
     )
     p.add_argument("--version", action="version", version=f"intent-first {__version__}")
     sub = p.add_subparsers(dest="cmd", metavar="<command>")
