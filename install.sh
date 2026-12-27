@@ -19,12 +19,12 @@ fail() { printf 'intent-first install: %s\n' "$1" >&2; exit 1; }
 PYTHON=""
 for candidate in python3 python; do
   if command -v "$candidate" >/dev/null 2>&1 &&
-     "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
+     "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
     PYTHON="$candidate"
     break
   fi
 done
-[ -n "$PYTHON" ] || fail "Python 3.9+ is required (python3 not found or too old)"
+[ -n "$PYTHON" ] || fail "Python 3.11+ is required (python3 not found or too old)"
 
 if [ "$VERSION" = "latest" ]; then
   BASE="https://github.com/$REPO/releases/latest/download"

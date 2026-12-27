@@ -17,6 +17,10 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
     },
+    "mode": {
+      "const": "light",
+      "description": "Set on a light workflow, which has only the plan and execution stages. Absent on a full one."
+    },
     "created_at": {
       "type": [
         "string",
@@ -39,8 +43,6 @@
     "stages": {
       "type": "object",
       "required": [
-        "intent",
-        "spec",
         "plan",
         "execution"
       ],
@@ -185,6 +187,30 @@
             "null"
           ]
         }
+      }
+    }
+  },
+  "if": {
+    "required": [
+      "mode"
+    ]
+  },
+  "then": {
+    "properties": {
+      "stages": {
+        "maxProperties": 2
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "stages": {
+        "required": [
+          "intent",
+          "spec",
+          "plan",
+          "execution"
+        ]
       }
     }
   }

@@ -28,5 +28,5 @@ If the plan cannot be followed as written, stop and ask the human. Describe the 
 1. Run every command under the plan's `## Verification`.
 2. Fill `## Results` with one line per acceptance criterion: `- AC1: pass — command and outcome`. A failure stays `fail` with the reason; only the human can accept it, as `[APPROVED-DEFER: <name> <date>]`.
 3. List anything that belongs in a new workflow under `## Follow-ups`. For those the human wants, run `intent-first new <name> --parent <ID>`.
-4. Run `intent-first check <ID> execution` and fix every issue.
+4. Run `intent-first check <ID> execution` and fix every issue. If it notes files the plan doesn't name, revert what isn't needed or handle it as a deviation.
 5. Ask the human to review the changes and approve. On approval, run `intent-first approve <ID> execution`. It closes the workflow and writes `report.md`, which traces goals → criteria → work → results with the diff stat. Offer `intent-first report <ID>` as the commit message or pull request description.

@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+
+- The CLI needs **Python 3.11 or newer** (3.11 to 3.15 are tested); 3.9 and 3.10 no longer get security fixes. To migrate, run it with a newer Python, for example `uv tool install --python 3.13 git+https://github.com/shc261392/intent-first`, or stay on v3.0.0 and install it with the `install.sh` of the `v3.0.0` tag. Existing workflows and installed projects need no change, and the hook still runs on 3.9.
+- Releases are built by hand (`make dist`) and no longer carry build provenance attestations. `SHA256SUMS` stays, and `install.sh` still checks it.
+
+### Added
+
+- **Light workflows** for small changes: `intent-first new ID --light` and the `intent-light` skill. Goals, criteria and approach go on one page with one approval before code, instead of three. Full workflows are unchanged. Run `intent-first init` in a project first: the guard of v3.0.0 blocks an agent from writing a light plan, and the v3.0.0 CLI can't read light workflows.
+- `status --json` and `list --json` have a `mode`: `full` or `light`.
+- `check ID execution` and the report list files that were changed since the plan was approved but that neither the plan nor a recorded deviation names. This is a note: it doesn't block approval.
+- The report lists new files that git doesn't track yet; the diff stat left them out.
+- A documented hook contract in `spec/PROTOCOL.md`, so any agent with a pre-tool hook can use the guard.
+- `examples/demo.py`, a whole workflow without an account or network, and usage instructions for agents in `AGENTS.md`.
+
+### Changed
+
+- The spec skill asks fewer and better questions: one at a time, only what changes the result, each with a recommended answer.
+
+### Fixed
+
+- Gemini CLI ignored the guard's refusal, because it reads the JSON on stdout before the exit status and found no `decision` there. Run `intent-first init` again to update the guard in your projects.
+- Help and package texts still named the Artifacts stage that v3 removed.
+
 ## 3.0.0
 
 A rewrite for agents that support Agent Skills and hooks. It is **breaking**: workflow files, commands and install locations all changed.

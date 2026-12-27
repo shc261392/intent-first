@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build dist/intent-first.pyz: the whole CLI as one executable file (Python 3.9+, no dependencies)."""
+"""Build dist/intent-first.pyz: the whole CLI as one executable file (Python 3.11+, no dependencies)."""
 
 from __future__ import annotations
 

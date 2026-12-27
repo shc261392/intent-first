@@ -7,7 +7,7 @@ import unittest
 
 from helpers import ProjectTestCase, approve_through
 from intent_first import adapters, cli
-from intent_first.state import REQUIRED_SECTIONS, STAGES, parse_sections
+from intent_first.state import LIGHT_REQUIRED_SECTIONS, REQUIRED_SECTIONS, parse_sections
 
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 MAX_WORDS = 500  # per skill body; keeps each stage under ~1k tokens
@@ -51,10 +51,10 @@ class SkillsTest(unittest.TestCase):
 
 class TemplatesTest(ProjectTestCase):
     def test_templates_have_required_sections_and_no_content(self):
-        for stage in STAGES:
-            with self.subTest(stage=stage):
-                sections = parse_sections(adapters.asset(f"templates/{stage}.md"))
-                required, _ = REQUIRED_SECTIONS[stage]
+        templates = {**REQUIRED_SECTIONS, **{f"light-{s}": r for s, r in LIGHT_REQUIRED_SECTIONS.items()}}
+        for name, (required, _) in templates.items():
+            with self.subTest(template=name):
+                sections = parse_sections(adapters.asset(f"templates/{name}.md"))
                 for name in required:
                     self.assertIn(name.lower(), sections)
                 self.assertTrue(all(not body for body in sections.values()), "guidance belongs in comments")
@@ -79,7 +79,8 @@ class SchemaTest(ProjectTestCase):
         for key in schema["required"]:
             self.assertIn(key, state)
         self.assertEqual(state["schema_version"], schema["properties"]["schema_version"]["const"])
-        self.assertEqual(set(state["stages"]), set(schema["properties"]["stages"]["required"]))
+        self.assertEqual(set(state["stages"]), set(schema["else"]["properties"]["stages"]["required"]))
+        self.assertNotIn("mode", state)
         for stage in state["stages"].values():
             for key in schema["$defs"]["stage"]["required"]:
                 self.assertIn(key, stage)
@@ -87,3 +88,15 @@ class SchemaTest(ProjectTestCase):
         for key in schema["$defs"]["node"]["required"]:
             self.assertIn(key, node)
         self.assertIn(node["status"], schema["$defs"]["node"]["properties"]["status"]["enum"])
+
+    def test_light_state_matches_schema(self):
+        import json
+        from pathlib import Path
+
+        schema = json.loads((Path(__file__).resolve().parent.parent / "spec/state.schema.json").read_text(encoding="utf-8"))
+        self.run_cli("new", "s", "--light")
+        state = self.state("s")
+        self.assertTrue(set(schema["required"]) <= set(state) <= set(schema["properties"]) | {"log"})
+        self.assertEqual(state["mode"], schema["properties"]["mode"]["const"])
+        self.assertEqual(sorted(state["stages"]), sorted(schema["properties"]["stages"]["required"]))
+        self.assertEqual(len(state["stages"]), schema["then"]["properties"]["stages"]["maxProperties"])

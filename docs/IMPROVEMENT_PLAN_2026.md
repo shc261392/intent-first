@@ -3,6 +3,8 @@
 > 目標：讓 Intent-First 成為**真正實用的 lightweight、pluggable 協定**。
 > 意思是：30 秒裝上、對每個主流 agent 都用「原生」的方式載入、強制力來自 harness 而非提示詞、拔掉時不留痕跡。
 
+> 後續的研究與建議見 [RESEARCH_2026-12.md](RESEARCH_2026-12.md)。CI 與發佈方式已改為手動，本文件保留當時的決策紀錄。
+
 ## 決策與執行狀態（v3.0.0）
 
 Maintainer 決策：**License 改 MIT**、**接受破壞性變更**、**一級支援 Copilot / Claude Code / Cursor / Codex / OpenCode 五個工具**。

@@ -8,7 +8,7 @@
 
 A lightweight, pluggable protocol: **Intent → Spec → Plan → Execution**, approved by you between stages and enforced by your agent's own hooks.
 
-Works with **GitHub Copilot · Claude Code · Cursor · OpenAI Codex · OpenCode**
+Works with **GitHub Copilot · Claude Code · Cursor · OpenAI Codex · OpenCode**, and [any other agent](#other-agents) with skills, `AGENTS.md` or hooks
 
 [![CI](https://github.com/shc261392/intent-first/actions/workflows/ci.yml/badge.svg)](https://github.com/shc261392/intent-first/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -22,7 +22,7 @@ Works with **GitHub Copilot · Claude Code · Cursor · OpenAI Codex · OpenCode
 You write the intent. The agent specifies, plans and builds it, and each stage waits for your approval. The point is to make the agent ask about intent first instead of discovering wrong assumptions 500 lines into a diff.
 
 - **Pluggable.** It installs in each agent's native format: [Agent Skills](https://github.com/agentskills/agentskills), `AGENTS.md`, and that agent's hooks. `intent-first uninstall` removes exactly what was added and leaves your own config intact.
-- **Lightweight.** The CLI is a single 35 KB Python file with no dependencies. It adds about 110 words of always-on context; stage instructions load only when they are used.
+- **Lightweight.** The CLI is a single Python file of about 45 KB with no dependencies. It adds about 120 words of always-on context; stage instructions load only when they are used.
 - **Enforced, not just requested.** A pre-tool-use hook blocks edits to approved stages, writing a stage out of order, and code changes before the plan is approved. Approved files are hashed, so later tampering shows up in `intent-first check`.
 - **Traceable.** Every goal is tracked to acceptance criteria, to the work that covers them, to the evidence that they pass. A stage can't be approved while a link is missing, a question is open or a task is unfinished. The final report is generated from that thread, not written by the agent.
 
@@ -32,7 +32,7 @@ You write the intent. The agent specifies, plans and builds it, and each stage w
 curl -fsSL https://raw.githubusercontent.com/shc261392/intent-first/main/install.sh | sh
 ```
 
-This downloads `intent-first.pyz` from the latest GitHub release and verifies it against `SHA256SUMS`. Releases also carry [build provenance attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) (`gh attestation verify intent-first.pyz -R shc261392/intent-first`). Pin a version with `INTENT_FIRST_VERSION=v3.0.0`.
+This downloads `intent-first.pyz` from the latest GitHub release and verifies it against `SHA256SUMS`. v3.0.0 also carries a [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) (`gh attestation verify intent-first.pyz -R shc261392/intent-first`); later releases are built by hand and have the checksums only. Pin a version with `INTENT_FIRST_VERSION=v3.0.0`.
 
 You can also use [uv](https://docs.astral.sh/uv/) or pipx:
 
@@ -41,7 +41,9 @@ uv tool install git+https://github.com/shc261392/intent-first@v3.0.0
 uvx --from git+https://github.com/shc261392/intent-first@v3.0.0 intent-first init   # no install at all
 ```
 
-Requires Python 3.9+.
+Requires Python 3.11, 3.12, 3.13, 3.14 or 3.15. The hook also runs where a project's `python3` is as old as 3.9.
+
+To see a whole workflow without installing anything, run `python3 examples/demo.py` in a checkout.
 
 ## Set up a project
 
@@ -66,6 +68,10 @@ Commit the files it creates. Workflow data under `.intent-first/workflows/` is g
 
 Re-run `intent-first init` to update or to change tools. `intent-first doctor` checks the installation.
 
+### Other agents
+
+Nothing in the workflow depends on one agent or model. `intent-first init --tools none` installs the skills (`.agents/skills/`), the `AGENTS.md` block and the guard. If the agent can run a command before each tool call, point that hook at `.intent-first/guard.py`; the [hook contract](spec/PROTOCOL.md#hook-contract) has the format and an example for Gemini CLI. Without hooks, `intent-first check` still finds what changed after approval.
+
 ## Use it
 
 ```bash
@@ -83,9 +89,17 @@ Write numbered goals in `intent.md` (`- G1: outcome, and why`), or ask your agen
 
 The spec must stay valid if the plan is redone, so it holds no file paths or task order. The plan adds no new behaviour or decisions; if it needs one, that goes back to the spec as an open question. `check` enforces both sides: it notes file-level detail in the spec, and it requires every plan node to serve a criterion.
 
-There is no separate write-up stage. Approving execution writes `report.md`: goals → criteria → results (met or not), the work done, deviations, follow-ups and the diff stat since the plan was approved. `intent-first report add-auth` prints it as a ready-made PR description.
+There is no separate write-up stage. Approving execution writes `report.md`: goals → criteria → results (met or not), the work done, deviations, follow-ups, the diff stat since the plan was approved, and the changed files the plan doesn't name. `intent-first report add-auth` prints it as a ready-made PR description.
 
 How you invoke a skill depends on the agent: `/intent-spec` in Claude Code, Copilot, Cursor and OpenCode, `$intent-spec` in Codex. Or just ask: "continue the intent-first workflow".
+
+### Small changes
+
+```bash
+intent-first new fix-export --light
+```
+
+A light workflow puts goals, criteria and approach on one page, `plan.md`. You approve once before code is written, and accept the result at the end (`/intent-light fix-export`). The guard, the checks, the hashes and the report work as in a full workflow; the separate intent and spec files and the execution graph are gone. Use the full workflow when others depend on the interface, or when the design is worth its own discussion.
 
 Want speed? `/intent-yolo add-auth <intent>` runs every stage in one pass. The agent approves on your behalf only while there are no open questions, and tags its assumptions `[YOLO-ASSUMPTION]`.
 
@@ -96,6 +110,7 @@ intent-first check ID [stage]       # what blocks approval; detects edits after 
 intent-first report ID              # goals → criteria → work → results, as markdown
 intent-first approve ID [stage]     # approve and lock (records your name)
 intent-first reopen ID stage        # human only: unlock a stage and every stage after it
+intent-first new name --light       # small change: one page, one approval before code
 intent-first new name --parent ID   # follow-up workflow
 intent-first deactivate             # human only: allow unrelated code edits
 intent-first graph add ID NODE --covers AC1[,AC2] [--deps N]   # plan stage
@@ -116,7 +131,9 @@ The guard is the hook every agent runs before a tool call. It blocks the call an
 - change project files while the active workflow's plan is unapproved;
 - run `intent-first reopen`, `activate`, `deactivate`, `uninstall` or `config set` (and `approve` under `strict_approval`).
 
-This applies to file-edit tools and to shell commands. The guard parses out what a command writes (`>`, `tee`, `rm`, `mv`, `sed -i`, …), so reads like `grep` or `cat` are never blocked.
+After the plan is approved, any project file can be edited. `check` and the report then list the changed files that neither the plan nor a recorded deviation names, so scope creep is visible when you accept the result.
+
+The rules apply to file-edit tools and to shell commands. The guard parses out what a command writes (`>`, `tee`, `rm`, `mv`, `sed -i`, …), so reads like `grep` or `cat` are never blocked.
 
 It is a **seatbelt, not a sandbox**. It catches drift and scope creep; it doesn't defend against an agent that is determined to get around it. Errors in the guard itself never block your agent. The full rules are in [`spec/PROTOCOL.md`](spec/PROTOCOL.md).
 
@@ -138,7 +155,7 @@ v3 is a breaking release. Run `intent-first migrate`, then `intent-first init`. 
 
 <details>
 <summary><b>Can I skip stages?</b></summary>
-No, that's the point. Use <code>/intent-yolo</code> for speed: it still runs every stage but approves for you while nothing is uncertain.
+Not in a full workflow, that's the point. For a small change, <code>intent-first new ID --light</code> needs one approval before code instead of three. Use <code>/intent-yolo</code> for speed: it still runs every stage but approves for you while nothing is uncertain.
 </details>
 
 <details>

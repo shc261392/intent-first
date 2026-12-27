@@ -20,9 +20,10 @@ import os
 import shutil
 import stat
 import sys
+from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from intent_first import __version__
 from intent_first.state import DEFAULT_PROJECT_CONFIG, DIRNAME, write_atomic
@@ -35,7 +36,7 @@ TOOL_LABELS = {
     "codex": "OpenAI Codex",
     "opencode": "OpenCode",
 }
-SKILLS = ("intent-first", "intent-spec", "intent-plan", "intent-execute", "intent-yolo")
+SKILLS = ("intent-first", "intent-spec", "intent-plan", "intent-execute", "intent-light", "intent-yolo")
 GUARD_MARK = ".intent-first/guard.py"
 MD_BEGIN, MD_END = "<!-- intent-first:begin -->", "<!-- intent-first:end -->"
 GI_BEGIN, GI_END = "# intent-first:begin", "# intent-first:end"
@@ -60,7 +61,7 @@ CODEX_MATCHER = "apply_patch|Bash|shell|exec_command|Edit|Write"
 def asset(rel: str) -> str:
     node = resources.files("intent_first").joinpath("assets")
     for part in rel.split("/"):
-        node = node.joinpath(part)  # one part at a time: zipfile.Path.joinpath takes one argument on Python 3.9
+        node = node.joinpath(part)
     return node.read_text(encoding="utf-8")
 
 
@@ -221,6 +222,11 @@ def _guard_source() -> str:
     return resources.files("intent_first").joinpath("guard.py").read_text(encoding="utf-8")
 
 
+def guard_is_outdated(root: Path) -> bool:
+    path = root / DIRNAME / "guard.py"
+    return path.is_file() and path.read_text(encoding="utf-8") != _guard_source()
+
+
 def _claude_style_hook(matcher: str) -> Callable[[dict[str, Any]], None]:
     def merge(data: dict[str, Any]) -> None:
         data.setdefault("hooks", {}).setdefault("PreToolUse", []).append(
@@ -266,7 +272,7 @@ def _install_opencode(ins: Installer) -> None:
         desc = name.split("-", 1)[1]
         ins.file(
             f".opencode/commands/{name}.md",
-            f"---\ndescription: Intent-First {desc} stage for a workflow ID\n---\n"
+            f"---\ndescription: Intent-First {desc} {'workflow' if name in ('intent-light', 'intent-yolo') else 'stage'} for a workflow ID\n---\n"
             f"Load the `{name}` skill and follow it for workflow $ARGUMENTS.\n",
         )
 

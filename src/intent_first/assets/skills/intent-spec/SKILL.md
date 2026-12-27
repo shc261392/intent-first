@@ -19,7 +19,7 @@ The spec says **what will be true and why this design**, seen from outside the c
 ## Steps
 
 1. **Understand.** Read the intent. Explore the codebase only enough to know what is feasible, what already exists, and which conventions and constraints apply.
-2. **Clarify first.** For each goal, decide what observable result would prove it. Ask the human about anything ambiguous before drafting.
+2. **Clarify first.** For each goal, decide what observable result would prove it. Ask the human only what the repo and docs can't answer and what would change the result. Ask one question at a time, the most consequential first, about five at most, each with the options and the one you recommend. Settle the rest yourself and state those choices under Decisions, so the human can correct them.
 3. **Research.** Check the current official docs for any external library or API the design depends on, at the version the project uses.
 4. **Write `spec.md`:**
    - Summary: the solution in plain sentences

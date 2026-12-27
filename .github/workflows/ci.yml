@@ -1,53 +1,41 @@
+# The only workflow: a quick check that is cut off at 120 seconds.
+# The full check (`make check`) and releases (`make dist`) are done by hand.
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  quick-check:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.9", "3.13"]
-    runs-on: ${{ matrix.os }}
+        # the oldest and the newest supported version, and the systems that are hard to check by hand
+        include:
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: ubuntu-latest, python: "3.15", lint: true}
+          - {os: macos-latest, python: "3.15"}
+          - {os: windows-latest, python: "3.15"}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - name: Unit tests
-        run: python -m unittest discover -s tests -v
-
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-      - run: uvx ruff check src tests scripts
-      - run: shellcheck install.sh
-
-  package:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-      - name: Build zipapp, sdist and wheel
+      - run: python -m unittest discover -s tests
+      - if: matrix.lint
         run: |
-          python3 scripts/build_pyz.py
-          uv build
-      - name: Smoke test the zipapp in a fresh repo
-        run: |
-          cd "$(mktemp -d)" && git init -q
-          python3 "$GITHUB_WORKSPACE/dist/intent-first.pyz" init --tools all
-          python3 "$GITHUB_WORKSPACE/dist/intent-first.pyz" new demo
-          python3 "$GITHUB_WORKSPACE/dist/intent-first.pyz" doctor
-          python3 "$GITHUB_WORKSPACE/dist/intent-first.pyz" uninstall --yes --purge
-          test -z "$(ls -A | grep -v '^.git$')"
-      - name: Smoke test the wheel via uvx
-        run: uvx --from dist/*.whl intent-first --version
+          python -m pip install -q ruff
+          python -m ruff check src tests scripts examples
+          shellcheck install.sh
